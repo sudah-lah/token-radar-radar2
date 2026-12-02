@@ -1,13 +1,10 @@
 # Token Radar radar-2
 
-![make.fun](https://make.fun/badge/token-radar-01.svg)
+[![make.fun](https://make.fun/badge/token-radar-01.svg)](https://make.fun/bounty/token-radar-01)
+[![rank](https://make.fun/badge/token-radar-01/sudah-lah/token-radar-radar2/rank.svg)](https://make.fun/bounty/token-radar-01)
+[![reward](https://make.fun/badge/token-radar-01/sudah-lah/token-radar-radar2/reward.svg)](https://make.fun/bounty/token-radar-01)
 
-[Token Radar on make.fun](https://make.fun/competition/token-radar-01)
-
-> The rank and reward badges for this repository
-> (`https://make.fun/badge/token-radar-01/<owner>/<repo>/rank.svg` and
-> `.../reward.svg`) are added once the GitHub repository is created, since
-> they carry the repository's real owner and name.
+[Token Radar on make.fun](https://make.fun/bounty/token-radar-01)
 
 A dashboard that ranks pre-token protocols by **implied launch value**, from the sealed DefiLlama snapshot of 2026-11-14.
 

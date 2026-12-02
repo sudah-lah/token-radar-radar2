@@ -3,13 +3,103 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Token Radar radar-2: pre-token protocols ranked by implied value</title>
-<meta name="description" content="Token Radar radar-2 ranks 40 watchlist and 138 early pre-token protocols by implied value from the DefiLlama snapshot of 2026-11-14, with a farm plan for each.">
+<title>Token Radar radar-2</title>
 <link rel="stylesheet" href="app.css">
 </head>
 <body>
-<a class="skip" href="#board">Skip to the board</a>
-<main id="board" tabindex="-1" aria-busy="true"></main>
+<a class="skip-link" href="#board">Skip to the board</a>
+<header class="topbar">
+  <div class="brand">
+    <span class="mark">◉</span>
+    <div>
+      <h1>Token Radar <span class="model-tag">radar-2</span></h1>
+      <p class="subtitle">Pre-token protocols, ranked by implied launch value</p>
+    </div>
+  </div>
+  <div class="meta" id="metaLine">Loading snapshot…</div>
+</header>
+
+<main>
+  <section class="intro" aria-label="About this radar">
+    <p>Every row below comes from the sealed DefiLlama snapshot of 14 November 2026.
+    A protocol only ranks here if it has no token on record and is not a wrapped,
+    staked or bridged product of one that trades. Implied value is TVL times
+    growth, maturity, category and chain reach — never a hard-coded name list.</p>
+    <p class="legend"><strong>How to farm:</strong> pick a row, open its detail,
+    and follow its seven steps. Each step states its cost and its time.</p>
+  </section>
+
+  <section class="spotlight" aria-label="Farm first">
+    <h2>Farm first — Top 10</h2>
+    <ol class="spot-list" id="spotList"></ol>
+  </section>
+
+  <section class="controls" aria-label="Board controls">
+    <label class="field search-field">Search
+      <input id="searchBox" type="search" placeholder="Protocol name or slug…" autocomplete="off">
+    </label>
+    <label class="field">Category
+      <select id="categoryFilter"><option value="">All categories</option></select>
+    </label>
+    <label class="field">Chain
+      <select id="chainFilter"><option value="">All chains</option></select>
+    </label>
+    <label class="field">Sort by
+      <select id="sortSelect">
+        <option value="implied">Implied value</option>
+        <option value="tvl">TVL</option>
+        <option value="growth">7-day growth</option>
+        <option value="age">Age (days)</option>
+        <option value="name">Name A–Z</option>
+      </select>
+    </label>
+    <label class="check">
+      <input id="watchOnly" type="checkbox"> Watchlist only
+    </label>
+    <div class="tabs" role="tablist" aria-label="Token status">
+      <button id="tabPre" class="tab active" role="tab" aria-selected="true">Pre-token</button>
+      <button id="tabLive" class="tab" role="tab" aria-selected="false">Live-token</button>
+    </div>
+  </section>
+
+  <p class="count" id="countLine"></p>
+
+  <section class="board-wrap" aria-label="Ranked board">
+    <table class="board" id="board">
+      <thead>
+        <tr>
+          <th class="num">Rank</th>
+          <th>Protocol</th>
+          <th>Category</th>
+          <th>Chains</th>
+          <th class="num">TVL</th>
+          <th class="num">7d</th>
+          <th class="num">Age</th>
+          <th class="num">Implied value</th>
+        </tr>
+      </thead>
+      <tbody id="boardBody"></tbody>
+    </table>
+    <p class="empty" id="emptyNote" hidden>No protocols match these filters.</p>
+  </section>
+
+  <section class="method" aria-label="Method">
+    <h2>How the number is built</h2>
+    <p>Implied value starts from total value locked, then moves with the last
+    seven days of growth, with how long the protocol has run without a token,
+    and with multipliers for its category and for how many chains it runs on.
+    Live-token protocols are shown separately with their market caps, and never
+    enter the ranking. The detail view of every row recomputes its own number
+    from the same figures, so the board can be checked row by row.</p>
+  </section>
+</main>
+
+<aside class="drawer" id="drawer" aria-label="Protocol detail" hidden>
+  <button class="drawer-close" id="drawerClose" type="button">Close ×</button>
+  <div id="drawerBody"></div>
+</aside>
+<div class="scrim" id="scrim" hidden></div>
+
 <script src="../data.js"></script>
 <script src="app.js"></script>
 </body>

@@ -1,4 +1,4 @@
-// Token Radar model radar-2: one snapshot in, one ranked board out.
+// Token Radar model radar-3: one snapshot in, one ranked board out.
 //
 // Board covers every watchlist slug, plus pre-token protocols below the
 // floor that pass a stricter rankable test than the starter: no wrapped,
@@ -6,18 +6,32 @@
 // protocols are kept apart and shown with their market cap, never mixed
 // into the ranked board.
 //
-// Implied value follows only from the snapshot's own figures:
+// Implied value follows only from the snapshot's own figures, and the
+// multiple itself is calibrated from the snapshot, not guessed:
 //
-//   base         = tvl_usd x BASE_MULTIPLE
+//   peer multiple = the median market-cap/TVL of the live-token protocols
+//                   in the same category (at least 3 live peers), capped
+//                   at 0.60; categories with fewer than 3 live peers use
+//                   the whole-market median (0.169 in this snapshot).
+//                   A multiple above 0.6 would price speculation, not
+//                   deposits: published guides flag market-cap/TVL above
+//                   2 as possible overvaluation, and the market's own
+//                   median here is 0.169, with Aave near 0.09.
+//   base         = tvl_usd x peer multiple
 //   growth       = clamp(change_7d, -50, 150) per cent
 //   growthMult   = 1 + (growth / 100) x GROWTH_WEIGHT
 //   maturity     = 0.5 + min(age_days, 1460) / 1460 x 0.6
-//   categoryMult = by category (Dexs/Lending/Yield score above bridges)
 //   chainMult    = 1 + min(chains - 1, 5) x 0.03
-//   implied      = max(1, round(base x growthMult x maturity x categoryMult x chainMult))
+//   implied      = max(1, round(base x growthMult x maturity x chainMult))
 //
-// No protocol name is ever special-cased: the same function scores
-// every row, and the dashboard recomputes it from the same figures.
+// Why a peer multiple beats a flat one: live lending tokens trade near
+// 0.13x their TVL while live DEX tokens trade near 0.34x and RWA near
+// 0.28x, so the same dollar of TVL is worth two to three times more in
+// one category than another. A flat multiple would rank a big stagnant
+// allocator above a fast-growing DEX on TVL alone; the peer multiple
+// lets the category's own market say what its TVL is worth. No protocol
+// name is ever special-cased: the same function scores every row, and
+// the dashboard recomputes it from the same figures.
 
 /** The snapshot's protocol entry: exactly the ten fields the sealed input carries. */
 export interface SnapshotProtocol {
@@ -44,7 +58,8 @@ export interface Snapshot {
 
 /** The model's constants, as the dashboard states them. */
 export interface ModelConstants {
-  base_multiple: number;
+  peer_cap: number;
+  min_peers: number;
   growth_weight: number;
   growth_floor: number;
   growth_cap: number;
@@ -55,7 +70,8 @@ export interface ModelConstants {
 }
 
 export const MODEL: ModelConstants = {
-  base_multiple: 0.22,
+  peer_cap: 0.6,
+  min_peers: 3,
   growth_weight: 0.9,
   growth_floor: -50,
   growth_cap: 150,
@@ -66,7 +82,7 @@ export const MODEL: ModelConstants = {
 };
 
 /** The model's version label: the dashboard names it. */
-export const MODEL_VERSION = 'radar-2';
+export const MODEL_VERSION = 'radar-3';
 
 /** How many live-token protocols the Live token view carries, by market cap. */
 export const LIVE_ROWS = 36;
@@ -82,19 +98,57 @@ export const EXCLUDED_CATEGORIES = new Set([
   'CEX',
 ]);
 
-/** Category multiplier: token-bearing categories score above bridges. Keyed by category, never by name. */
-export function categoryMultiplier(category: string | null): number {
-  const c = (category ?? '').toLowerCase();
-  if (c === 'dexs') return 1.15;
-  if (c === 'lending') return 1.12;
-  if (c === 'yield' || c === 'yield aggregator') return 1.1;
-  if (c === 'rwa') return 1.08;
-  if (c === 'restaking') return 1.06;
-  if (c === 'derivatives' || c === 'basis trading') return 1.05;
-  if (c === 'cdp' || c === 'onchain capital allocator' || c === 'risk curators') return 1.04;
-  if (c.includes('bridge')) return 0.85;
-  if (c === 'cex') return 0.7;
-  return 1.0;
+/** One peer multiple: what the market pays per dollar of TVL in a category. */
+export interface PeerMultiple {
+  category: string;
+  peers: number;
+  multiple: number;
+}
+
+/** The peer calibration of a snapshot: the whole-market median and one multiple per category. */
+export interface PeerCalibration {
+  overall: number;
+  byCategory: Map<string, number>;
+  table: PeerMultiple[];
+}
+
+/** The median of a list, or null when it is empty. */
+function median(values: number[]): number | null {
+  if (values.length === 0) return null;
+  const sorted = [...values].sort((a, b) => a - b);
+  return sorted[Math.floor(sorted.length / 2)]!;
+}
+
+/**
+ * Calibrate the peer multiple from the snapshot's own live-token protocols:
+ * the median market-cap/TVL of each category with at least `min_peers`
+ * live peers, capped at `peer_cap`; categories with fewer peers fall back
+ * to the whole-market median. A category with one live peer cannot set
+ * its own multiple: one token's ratio is an anecdote, not a market.
+ */
+export function peerCalibration(snapshot: Snapshot, model: ModelConstants = MODEL): PeerCalibration {
+  const live = snapshot.protocols.filter((p) => p.mcap_usd !== null && p.tvl_usd > 0);
+  const overall = median(live.map((p) => (p.mcap_usd as number) / p.tvl_usd)) ?? 0.17;
+  const byCategory = new Map<string, number>();
+  const grouped = new Map<string, number[]>();
+  for (const p of live) {
+    const key = p.category ?? 'Uncategorised';
+    const list = grouped.get(key) ?? [];
+    list.push((p.mcap_usd as number) / p.tvl_usd);
+    grouped.set(key, list);
+  }
+  const table: PeerMultiple[] = [];
+  for (const [category, ratios] of [...grouped.entries()].sort((a, b) => b[1].length - a[1].length)) {
+    const multiple = ratios.length >= model.min_peers ? Math.min(model.peer_cap, median(ratios) as number) : overall;
+    byCategory.set(category, multiple);
+    if (ratios.length >= model.min_peers) table.push({ category, peers: ratios.length, multiple: round4(multiple) });
+  }
+  return { overall: round4(overall), byCategory, table };
+}
+
+/** A category's peer multiple under a calibration, or the whole-market median. */
+function peerMultiple(category: string | null, calibration: PeerCalibration): number {
+  return calibration.byCategory.get(category ?? 'Uncategorised') ?? calibration.overall;
 }
 
 /** Chain multiplier: a protocol live on more chains reaches more farmers. */
@@ -126,18 +180,17 @@ export interface BoardRow {
   age_days: number | null;
   implied_value_usd: number;
   model: {
-    base_multiple: number;
+    peer_multiple: number;
     growth_pct: number;
     growth_multiplier: number;
     maturity_multiplier: number;
-    category_multiplier: number;
     chain_multiplier: number;
     age_days: number | null;
   };
   farm_steps: string[];
 }
 
-/** The dashboard's compact view of one row, with farm plans generated in the page. */
+/** The dashboard's compact view of one row, with its farm plan and model breakdown. */
 export interface RadarRow {
   rank: number;
   slug: string;
@@ -152,9 +205,18 @@ export interface RadarRow {
   implied_value_usd: number;
   growth_multiplier: number;
   maturity_multiplier: number;
-  category_multiplier: number;
   chain_multiplier: number;
+  peer_multiple: number;
   is_watchlist: boolean;
+  model: {
+    peer_multiple: number;
+    growth_pct: number;
+    growth_multiplier: number;
+    maturity_multiplier: number;
+    chain_multiplier: number;
+    age_days: number | null;
+  };
+  farm_steps: string[];
 }
 
 /** A live-token protocol: it already trades, so the board shows the market's own value, not a model's. */
@@ -168,7 +230,7 @@ export interface LiveRow {
   change_7d: number | null;
 }
 
-/** Everything the dashboard needs: the board, the live set, and the model it runs. */
+/** Everything the dashboard needs: the board, the live set, the peer table, and the model it runs. */
 export interface RadarData {
   as_of: string;
   source: string;
@@ -179,6 +241,8 @@ export interface RadarData {
   board_size: number;
   early_size: number;
   live_size: number;
+  overall_peer_multiple: number;
+  peer_multiples: PeerMultiple[];
   rows: RadarRow[];
   live: LiveRow[];
 }
@@ -207,19 +271,24 @@ export function ageDays(asOf: string, listedAt: string | null): number | null {
   return Math.max(0, Math.floor((a - b) / DAY_MS));
 }
 
-/** The multipliers and the implied value one protocol gets under `model`. */
-export function impliedValue(protocol: SnapshotProtocol, asOf: string, model: ModelConstants): { implied: number; growthPct: number; growthMult: number; maturityMult: number; categoryMult: number; chainMult: number; age: number | null } {
+/** The multipliers and the implied value one protocol gets under `model` and `calibration`. */
+export function impliedValue(
+  protocol: SnapshotProtocol,
+  asOf: string,
+  model: ModelConstants,
+  calibration: PeerCalibration,
+): { implied: number; growthPct: number; growthMult: number; maturityMult: number; peerMult: number; chainMult: number; age: number | null } {
   const age = ageDays(asOf, protocol.listed_at);
   const rawGrowth = finite(protocol.change_7d, 0);
   const growthPct = Math.min(model.growth_cap, Math.max(model.growth_floor, rawGrowth));
   const growthMult = 1 + (growthPct / 100) * model.growth_weight;
   const ageForModel = age ?? model.unknown_age_days;
   const maturityMult = model.maturity_floor + (Math.min(Math.max(ageForModel, 0), model.maturity_days) / model.maturity_days) * model.maturity_range;
-  const categoryMult = categoryMultiplier(protocol.category);
+  const peerMult = peerMultiple(protocol.category, calibration);
   const chainMult = chainMultiplier(protocol.chains);
-  const base = protocol.tvl_usd * model.base_multiple;
-  const implied = Math.max(1, Math.round(base * growthMult * maturityMult * categoryMult * chainMult));
-  return { implied, growthPct, growthMult, maturityMult, categoryMult, chainMult, age };
+  const base = protocol.tvl_usd * peerMult;
+  const implied = Math.max(1, Math.round(base * growthMult * maturityMult * chainMult));
+  return { implied, growthPct, growthMult, maturityMult, peerMult, chainMult, age };
 }
 
 /** DefiLlama's version-marker rule: a name ending in a release is a pool of another protocol. */
@@ -252,6 +321,7 @@ function bySlug(protocols: SnapshotProtocol[]): Map<string, SnapshotProtocol> {
 
 /** The protocols the board ranks, strongest first, with ranks 1..n. */
 export function buildBoard(snapshot: Snapshot, model: ModelConstants = MODEL): BoardRow[] {
+  const calibration = peerCalibration(snapshot, model);
   const index = bySlug(snapshot.protocols);
   const chosen = new Map<string, SnapshotProtocol>();
   for (const slug of snapshot.watchlist) {
@@ -263,14 +333,14 @@ export function buildBoard(snapshot: Snapshot, model: ModelConstants = MODEL): B
   // can outrank a large stagnant one.
   const early = snapshot.protocols
     .filter((p) => !chosen.has(p.slug) && isRankable(p) && p.tvl_usd < snapshot.floor_usd)
-    .map((p) => ({ p, v: impliedValue(p, snapshot.as_of, model).implied }))
+    .map((p) => ({ p, v: impliedValue(p, snapshot.as_of, model, calibration).implied }))
     .sort((a, b) => b.v - a.v || (a.p.slug < b.p.slug ? -1 : a.p.slug > b.p.slug ? 1 : 0))
     .map((s) => s.p);
   for (const p of early) chosen.set(p.slug, p);
 
   const scored = [...chosen.values()].map((p) => {
-    const { implied, growthPct, growthMult, maturityMult, categoryMult, chainMult, age } = impliedValue(p, snapshot.as_of, model);
-    return { p, implied, growthPct, growthMult, maturityMult, categoryMult, chainMult, age };
+    const { implied, growthPct, growthMult, maturityMult, peerMult, chainMult, age } = impliedValue(p, snapshot.as_of, model, calibration);
+    return { p, implied, growthPct, growthMult, maturityMult, peerMult, chainMult, age };
   });
   scored.sort((a, b) => b.implied - a.implied || (a.p.slug < b.p.slug ? -1 : a.p.slug > b.p.slug ? 1 : 0));
   return scored.map((s, i) => ({
@@ -289,12 +359,11 @@ export function buildBoard(snapshot: Snapshot, model: ModelConstants = MODEL): B
     age_days: s.age,
     implied_value_usd: s.implied,
     model: {
-      base_multiple: model.base_multiple,
+      peer_multiple: s.peerMult,
       growth_pct: s.growthPct,
-      growth_multiplier: round4(s.growthMult),
-      maturity_multiplier: round4(s.maturityMult),
-      category_multiplier: round4(s.categoryMult),
-      chain_multiplier: round4(s.chainMult),
+      growth_multiplier: s.growthMult,
+      maturity_multiplier: s.maturityMult,
+      chain_multiplier: s.chainMult,
       age_days: s.age,
     },
     farm_steps: farmSteps(s.p, s.age).map(stepText),
@@ -350,16 +419,34 @@ function actionFor(p: SnapshotProtocol, capital: number, chain: string): string 
   return `Deposit $${capital} of USDC into ${name} on ${chain} and keep the position open.`;
 }
 
+/** The weekly qualifying action, by category: airdrops reward varied, sustained use, not one repeated click. */
+function weeklyActionFor(p: SnapshotProtocol): string {
+  const c = (p.category ?? '').toLowerCase();
+  if (c.includes('lend') || c.includes('cdp') || c.includes('collateral')) return 'borrow a small amount against the supply, then repay it, and vote if a proposal is live';
+  if (c.includes('dex') || c.includes('leveraged farm')) return 'swap on a second pair and add a small amount to a different pool';
+  if (c.includes('yield')) return 'move part of the position to a second vault and claim any rewards';
+  if (c.includes('bridge')) return 'bridge a small amount back the other way and use the funds in a second app';
+  if (c.includes('staking') || c.includes('restak')) return 'restake the rewards and check the validator or curator set';
+  if (c.includes('perpetual') || c.includes('derivative') || c.includes('options')) return 'close the hedge, open a fresh small one, and check the funding rate';
+  if (c.includes('prediction')) return 'settle the open position and place one new market position';
+  if (c.includes('curator') || c.includes('allocator') || c.includes('rwa')) return 'review the vault allocation report and rebalance into a second vault';
+  return 'use a second feature of the protocol, not the same action twice';
+}
+
 /**
  * A protocol's farm plan: seven steps, each an action with a cost and a
  * time. Derived from the protocol's own record (category, chains, TVL,
- * age), never from a hand-written list of names.
+ * age), never from a hand-written list of names. Past airdrops reward
+ * duration over volume and varied use over one repeated action, so the
+ * plan asks for weekly varied actions across months, a second feature,
+ * and a weekly cost-per-point check.
  */
 export function farmSteps(p: SnapshotProtocol, age: number | null): FarmStep[] {
   const chain = chainOf(p);
   const capital = capitalFor(p);
   const hold = holdDaysFor(age);
   const action = actionFor(p, capital, chain);
+  const weekly = weeklyActionFor(p);
   return [
     {
       text: `Use a fresh wallet that holds only the funds you plan to farm, and keep its seed phrase offline.`,
@@ -377,7 +464,7 @@ export function farmSteps(p: SnapshotProtocol, age: number | null): FarmStep[] {
       time: '15 minutes to set up',
     },
     {
-      text: `Make one qualifying action each week, such as a deposit, a borrow, a swap or a vote.`,
+      text: `Make one qualifying action each week, and vary it: ${weekly}.`,
       cost: 'about $2 of gas a week',
       time: '10 minutes a week',
     },
@@ -387,7 +474,7 @@ export function farmSteps(p: SnapshotProtocol, age: number | null): FarmStep[] {
       time: `${hold} days`,
     },
     {
-      text: `Once a week, open the protocol's own points or rewards page and write down your points, TVL and the date.`,
+      text: `Once a week, open the protocol's own points or rewards page and write down your points, TVL and the date, then divide the week's gas and fees by the points earned to get your cost per point.`,
       cost: 'no fee to check',
       time: '10 minutes a week',
     },
@@ -416,7 +503,7 @@ export function liveRows(snapshot: Snapshot): LiveRow[] {
     }));
 }
 
-/** A board row's compact form for data.js, with the farm plan generated in the page. */
+/** A board row's compact form for data.js, with its farm plan and model breakdown. */
 export function radarRow(row: BoardRow, watchlist: string[]): RadarRow {
   return {
     rank: row.rank,
@@ -432,9 +519,11 @@ export function radarRow(row: BoardRow, watchlist: string[]): RadarRow {
     implied_value_usd: row.implied_value_usd,
     growth_multiplier: row.model.growth_multiplier,
     maturity_multiplier: row.model.maturity_multiplier,
-    category_multiplier: row.model.category_multiplier,
     chain_multiplier: row.model.chain_multiplier,
+    peer_multiple: row.model.peer_multiple,
     is_watchlist: watchlist.includes(row.slug),
+    model: row.model,
+    farm_steps: row.farm_steps,
   };
 }
 
@@ -442,6 +531,7 @@ export function radarRow(row: BoardRow, watchlist: string[]): RadarRow {
 export function buildRadar(snapshot: Snapshot, model: ModelConstants = MODEL): { board: BoardRow[]; radar: RadarData } {
   const board = buildBoard(snapshot, model);
   const live = liveRows(snapshot);
+  const calibration = peerCalibration(snapshot, model);
   const early = board.filter((r) => !snapshot.watchlist.includes(r.slug)).length;
   const radar: RadarData = {
     as_of: snapshot.as_of,
@@ -453,6 +543,8 @@ export function buildRadar(snapshot: Snapshot, model: ModelConstants = MODEL): {
     board_size: board.length,
     early_size: early,
     live_size: live.length,
+    overall_peer_multiple: calibration.overall,
+    peer_multiples: calibration.table,
     rows: board.map((r) => radarRow(r, snapshot.watchlist)),
     live,
   };

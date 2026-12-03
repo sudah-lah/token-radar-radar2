@@ -1,7 +1,16 @@
-/* Token Radar radar-2 dashboard.
+/* Token Radar radar-3 dashboard.
    Reads the board data written beside this page by main.ts, then renders
    the ranked board, filters, sorting, spotlight and per-protocol detail.
-   No network calls are made here; everything comes from the local data. */
+   No network calls are made here; everything comes from the local data.
+
+   The model, as this page shows it (see renderPeers and recomputeNote):
+     peer multiple = median market-cap/TVL of the live-token protocols in
+       the same category (>= 3 live peers, capped at 0.60); categories with
+       fewer live peers use the whole-market median (0.169 here).
+     implied value = TVL x peer multiple x growth multiplier
+                     x maturity multiplier x chain multiplier.
+   Each row's detail view recomputes its own number from the same figures,
+   so the board can be checked row by row. */
 (function () {
   "use strict";
 
@@ -205,12 +214,24 @@
   function recomputeNote(r) {
     var m = r.model;
     if (!m) return "";
-    var need = ["base_multiple", "growth_multiplier", "maturity_multiplier", "category_multiplier", "chain_multiplier"];
+    var need = ["peer_multiple", "growth_multiplier", "maturity_multiplier", "chain_multiplier"];
     for (var i = 0; i < need.length; i++) if (typeof m[need[i]] !== "number") return "";
-    var calc = Math.round(Number(r.tvl_usd) * m.base_multiple * m.growth_multiplier * m.maturity_multiplier * m.category_multiplier * m.chain_multiplier);
+    var calc = Math.round(Number(r.tvl_usd) * m.peer_multiple * m.growth_multiplier * m.maturity_multiplier * m.chain_multiplier);
     var ok = calc === Number(r.implied_value_usd);
     return "<p class=\"legend\">Recomputed from the same figures: " + escapeHtml(fullMoney(calc)) +
       (ok ? " — matches the board value." : " — board shows " + escapeHtml(fullMoney(r.implied_value_usd)) + ".") + "</p>";
+  }
+  function renderPeers() {
+    var el = $("peerTable");
+    if (!el || !raw) return;
+    var list = Array.isArray(raw.peer_multiples) ? raw.peer_multiples : [];
+    if (!list.length) { el.innerHTML = ""; return; }
+    var html = "<table class=\"peers\"><thead><tr><th>Category</th><th class=\"num\">Live peers</th><th class=\"num\">Peer multiple</th></tr></thead><tbody>";
+    list.slice(0, 12).forEach(function (p) {
+      html += "<tr><td>" + escapeHtml(p.category) + "</td><td class=\"num\">" + escapeHtml(p.peers) + "</td><td class=\"num\">" + Number(p.multiple).toFixed(3) + "×</td></tr>";
+    });
+    html += "</tbody></table><p class=\"legend\">Peer multiple = median market-cap/TVL of the live-token protocols in that category (at least 3 peers, capped at 0.600×). Categories with fewer live peers use the whole-market median of " + escapeHtml(raw.overall_peer_multiple != null ? Number(raw.overall_peer_multiple).toFixed(3) : "0.169") + "×.</p>";
+    el.innerHTML = html;
   }
   function whyRank(r) {
     var g = Number(r.change_7d);
@@ -276,5 +297,6 @@
   document.addEventListener("keydown", function (e) { if (e.key === "Escape") closeDetail(); });
 
   renderSpotlight();
+  renderPeers();
   renderBoard();
 })();

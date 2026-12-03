@@ -1,14 +1,15 @@
-// Token Radar radar-2 entry (Node 22, standard library only).
+// Token Radar radar-3 entry (Node 22, standard library only).
 //
 // The program reads the sealed snapshot from /input/snapshot.json (or --input <file|dir>), scores every
-// pre-token protocol with the radar-2 model in lib/model.ts, writes the ranked board to /output/board.json,
+// pre-token protocol with the radar-3 model in lib/model.ts, writes the ranked board to /output/board.json,
 // and copies this repository's dashboard/ and screenshots/ to /output. Last, it writes /output/dossier.json,
 // the summary the judge reads, with the vendored make.fun library.
 //
 // The dashboard is a static page, no framework and no network: dashboard/index.html, dashboard/app.css
-// and dashboard/app.js read /output/data.js, which this program writes from the same board. Radar-2
-// scores by implied value (TVL x growth x maturity x category x chain), ranks the watchlist plus 138
-// early pre-token rows below the floor, and gives every protocol a 7-step farm plan with costs and times.
+// and dashboard/app.js read /output/data.js, which this program writes from the same board. Radar-3
+// scores by implied value (TVL x peer multiple x growth x maturity x chain), ranks the watchlist plus
+// the early pre-token rows below the floor, and gives every protocol a 7-step farm plan with costs and
+// times; the peer multiple is calibrated from the live-token protocols in the snapshot itself.
 //
 // Outside the grader's container, MAKEFUN_OUTPUT_DIR stands in for /output:
 //   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts --input ../input/snapshot.json

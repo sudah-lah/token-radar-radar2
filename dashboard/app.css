@@ -192,6 +192,9 @@ h2 { font-size: 21px; margin: 0 0 10px; color: var(--deep); }
   font-family: Verdana, sans-serif;
   font-size: 14px;
 }
+.peers { border-collapse: collapse; margin: 12px 0 4px; font-size: 14px; }
+.peers th, .peers td { text-align: left; padding: 5px 18px 5px 0; border-bottom: 1px solid var(--line); }
+.peers th.num, .peers td.num { text-align: right; font-variant-numeric: tabular-nums; }
 @media (max-width: 720px) {
   .topbar { padding: 16px; }
   .topbar h1 { font-size: 24px; }

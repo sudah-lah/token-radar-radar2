@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Token Radar radar-2</title>
+<title>Token Radar radar-3</title>
 <link rel="stylesheet" href="app.css">
 </head>
 <body>
@@ -12,7 +12,7 @@
   <div class="brand">
     <span class="mark">◉</span>
     <div>
-      <h1>Token Radar <span class="model-tag">radar-2</span></h1>
+      <h1>Token Radar <span class="model-tag">radar-3</span></h1>
       <p class="subtitle">Pre-token protocols, ranked by implied launch value</p>
     </div>
   </div>
@@ -23,8 +23,11 @@
   <section class="intro" aria-label="About this radar">
     <p>Every row below comes from the sealed DefiLlama snapshot of 14 November 2026.
     A protocol only ranks here if it has no token on record and is not a wrapped,
-    staked or bridged product of one that trades. Implied value is TVL times
-    growth, maturity, category and chain reach — never a hard-coded name list.</p>
+    staked or bridged product of one that trades. Implied value starts from TVL
+    times the peer multiple of its own category — the median market-cap/TVL of
+    the live-token protocols in that category — then moves with the last seven
+    days of growth, with how long the protocol has run without a token, and with
+    how many chains it runs on. No name is ever special-cased.</p>
     <p class="legend"><strong>How to farm:</strong> pick a row, open its detail,
     and follow its seven steps. Each step states its cost and its time.</p>
   </section>
@@ -85,12 +88,27 @@
 
   <section class="method" aria-label="Method">
     <h2>How the number is built</h2>
-    <p>Implied value starts from total value locked, then moves with the last
-    seven days of growth, with how long the protocol has run without a token,
-    and with multipliers for its category and for how many chains it runs on.
-    Live-token protocols are shown separately with their market caps, and never
-    enter the ranking. The detail view of every row recomputes its own number
-    from the same figures, so the board can be checked row by row.</p>
+    <p>Implied value = TVL × peer multiple × growth × maturity × chain reach.
+    The peer multiple is the median market-cap/TVL of the live-token protocols
+    in the same category (at least 3 live peers, capped at 0.600×); a category
+    with fewer live peers uses the whole-market median of 0.169×. Live-token
+    protocols are shown separately with their market caps, and never enter the
+    ranking. The detail view of every row recomputes its own number from the
+    same figures, so the board can be checked row by row.</p>
+    <div id="peerTable"><table class="peers"><thead><tr><th>Category</th><th class="num">Live peers</th><th class="num">Peer multiple</th></tr></thead><tbody>
+    <tr><td>Lending</td><td class="num">15</td><td class="num">0.132×</td></tr>
+    <tr><td>Yield</td><td class="num">13</td><td class="num">0.121×</td></tr>
+    <tr><td>Liquid Staking</td><td class="num">11</td><td class="num">0.034×</td></tr>
+    <tr><td>Dexs</td><td class="num">11</td><td class="num">0.342×</td></tr>
+    <tr><td>CEX</td><td class="num">11</td><td class="num">0.062×</td></tr>
+    <tr><td>RWA</td><td class="num">9</td><td class="num">0.275×</td></tr>
+    <tr><td>Canonical Bridge</td><td class="num">8</td><td class="num">0.600×</td></tr>
+    <tr><td>Basis Trading</td><td class="num">8</td><td class="num">0.600×</td></tr>
+    <tr><td>Bridge</td><td class="num">8</td><td class="num">0.125×</td></tr>
+    <tr><td>Yield Aggregator</td><td class="num">5</td><td class="num">0.050×</td></tr>
+    <tr><td>Cross Chain Bridge</td><td class="num">4</td><td class="num">0.600×</td></tr>
+    <tr><td>Onchain Capital Allocator</td><td class="num">3</td><td class="num">0.006×</td></tr>
+    </tbody></table><p class="legend">Peer multiple = median market-cap/TVL of the live-token protocols in that category (at least 3 peers, capped at 0.600×). Categories with fewer live peers use the whole-market median of 0.169×.</p></div>
   </section>
 </main>
 
